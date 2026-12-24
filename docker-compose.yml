@@ -1,0 +1,49 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: mysql
+    restart: unless-stopped
+    environment:
+      # Uses values from .env if you have one, otherwise falls back to these defaults
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-devops}
+      MYSQL_USER: ${MYSQL_USER:-admin}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-admin}
+    volumes:
+      # Persist database data across container restarts
+      - mysql-data:/var/lib/mysql
+    networks:
+      - twotier
+    healthcheck:
+      # Double $$ so Compose passes the container's env var instead of expanding it early
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p$$MYSQL_ROOT_PASSWORD"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  flask-app:
+    build: .
+    container_name: flask-app
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    environment:
+      # Service name "mysql" resolves via Docker's internal DNS on the twotier network
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: ${MYSQL_USER:-admin}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-admin}
+      MYSQL_DB: ${MYSQL_DATABASE:-devops}
+    # Wait until MySQL is actually ready to accept connections, not just started
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - twotier
+
+volumes:
+  mysql-data:
+
+networks:
+  twotier:
